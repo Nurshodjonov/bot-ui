@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bot Configurator</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { font-family: sans-serif; background-color: var(--tg-theme-bg-color, #1c1c1e); color: var(--tg-theme-text-color, #ffffff); padding: 20px; }
+        .card { background: var(--tg-theme-secondary-bg-color, #2c2c2e); padding: 15px; border-radius: 12px; margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; color: var(--tg-theme-hint-color, #aaaaaa); }
+        input, select { width: 100%; padding: 10px; margin-bottom: 15px; border-radius: 8px; border: none; background: var(--tg-theme-bg-color, #000); color: var(--tg-theme-text-color, #fff); box-sizing: border-box;}
+        button { cursor: pointer; border: none; font-weight: bold; }
+        .btn-add { background: transparent; color: var(--tg-theme-button-color, #3390ec); border: 2px dashed var(--tg-theme-button-color, #3390ec); width: 100%; padding: 10px; border-radius: 8px; margin-bottom: 20px; }
+        .btn-save { background-color: var(--tg-theme-button-color, #3390ec); color: var(--tg-theme-button-text-color, #ffffff); width: 100%; padding: 15px; border-radius: 12px; font-size: 16px; position: fixed; bottom: 20px; left: 0; right: 0; width: 90%; margin: 0 auto; display: block; }
+        .action-item { border-left: 3px solid var(--tg-theme-button-color, #3390ec); padding-left: 10px; margin-bottom: 10px; }
+        .remove-btn { color: #ff3b30; float: right; font-size: 12px; cursor: pointer; }
+        h2 { margin-top: 0; }
+    </style>
+</head>
+<body>
+
+    <h2>Создать правило</h2>
+
+    <!-- БЛОК ТРИГГЕРА -->
+    <div class="card">
+        <label>ЕСЛИ (Триггер):</label>
+        <select id="triggerType" onchange="toggleTriggerInput()">
+            <option value="text">Написали текст</option>
+            <option value="new_member">Новый участник</option>
+        </select>
+        
+        <div id="triggerValueBlock">
+            <label>Текст сообщения:</label>
+            <input type="text" id="triggerValue" placeholder="Например: привет">
+        </div>
+    </div>
+
+    <!-- БЛОК ДЕЙСТВИЙ -->
+    <h3>ТОГДА (Действия):</h3>
+    <div id="actionsList"></div>
+
+    <button class="btn-add" onclick="addAction()">+ Добавить действие</button>
+    <div style="height: 60px;"></div> <!-- Отступ для кнопки -->
+    <button class="btn-save" onclick="sendData()">СОХРАНИТЬ ПРАВИЛО</button>
+
+    <script>
+        let tg = window.Telegram.WebApp;
+        tg.expand(); // На весь экран
+
+        function toggleTriggerInput() {
+            let type = document.getElementById("triggerType").value;
+            document.getElementById("triggerValueBlock").style.display = (type === "new_member") ? "none" : "block";
+        }
+
+        function addAction() {
+            let div = document.createElement("div");
+            div.className = "card action-item";
+            div.innerHTML = `
+                <span class="remove-btn" onclick="this.parentElement.remove()">Удалить</span>
+                <label>Тип действия:</label>
+                <select class="act-type" onchange="toggleActionFields(this)">
+                    <option value="msg">Отправить сообщение</option>
+                    <option value="var">Изменить переменную</option>
+                </select>
+                
+                <div class="act-msg-block">
+                    <label>Текст:</label>
+                    <input type="text" class="act-text" placeholder="Привет, {username}!">
+                </div>
+
+                <div class="act-var-block" style="display:none;">
+                    <label>Название переменной (eng):</label>
+                    <input type="text" class="act-var-name" placeholder="clicks">
+                    <label>Кому:</label>
+                    <select class="act-var-scope">
+                        <option value="user">Пользователю</option>
+                        <option value="group">Группе</option>
+                    </select>
+                    <label>Операция:</label>
+                    <select class="act-var-op">
+                        <option value="add">Добавить (+)</option>
+                        <option value="set">Установить (=)</option>
+                        <option value="sub">Отнять (-)</option>
+                    </select>
+                    <label>Значение:</label>
+                    <input type="text" class="act-var-val" placeholder="1">
+                </div>
+            `;
+            document.getElementById("actionsList").appendChild(div);
+        }
+
+        function toggleActionFields(select) {
+            let parent = select.parentElement;
+            let isMsg = select.value === "msg";
+            parent.querySelector(".act-msg-block").style.display = isMsg ? "block" : "none";
+            parent.querySelector(".act-var-block").style.display = isMsg ? "none" : "block";
+        }
+
+        function sendData() {
+            let trType = document.getElementById("triggerType").value;
+            let trVal = document.getElementById("triggerValue").value;
+
+            // Сбор действий
+            let actions = [];
+            document.querySelectorAll(".action-item").forEach(item => {
+                let type = item.querySelector(".act-type").value;
+                if (type === "msg") {
+                    actions.push({ type: "msg", text: item.querySelector(".act-text").value });
+                } else {
+                    actions.push({ 
+                        type: "var", 
+                        name: item.querySelector(".act-var-name").value,
+                        scope: item.querySelector(".act-var-scope").value,
+                        op: item.querySelector(".act-var-op").value,
+                        val: item.querySelector(".act-var-val").value
+                    });
+                }
+            });
+
+            if (trType === "text" && !trVal) {
+                tg.showPopup({title: "Ошибка", message: "Введите текст триггера!"});
+                return;
+            }
+
+            let data = {
+                trigger: { type: trType, value: trVal.toLowerCase() },
+                actions: actions
+            };
+
+            tg.sendData(JSON.stringify(data));
+        }
+    </script>
+</body>
+</html>
